@@ -16,38 +16,12 @@ const saveImagen = (file: Express.Multer.File): string => {
 };
 export const productoService = {
     create: async (data: any, file: Express.Multer.File) => {
-        const { nombre, codigoBarra, descripcion, idCategoria, idMarca, precioCompra, precioVenta, gramosPorBolsa, unidad, stockInicial } = data as CreateProductoDTO;
+        const { nombre, codigoBarra, descripcion, idCategoria, idMarca, stockInicial } = data as CreateProductoDTO;
         if (!nombre || !codigoBarra || !descripcion || !idCategoria || !idMarca || !stockInicial) {
             throw new Error("Datos requeridos faltantes");
         }
         const foto = file ? saveImagen(file) : "";
 
-        const product = await prisma.producto.create({
-            data: {
-                nombre,
-                codigoBarra,
-                descripcion,
-                foto,
-                idCategoria: Number(idCategoria),
-                idMarca: Number(idMarca),
-                precioCompra: Number(precioCompra),
-                precioVenta: Number(precioVenta),
-                gramosPorBolsa: Number(gramosPorBolsa),
-                unidad,
-                Stock: {
-                    createMany: {
-                        data: stockInicial.map((item: any) => ({
-                            idSucursal: Number(item.idSucursal),
-                            cantidad: Number(item.cantidad)
-                        }))
-                    }
-                }
-            },
-            include: {
-                Stock: true
-            }
-        });
-        return product;
 
     },
     getAll: async () => {
