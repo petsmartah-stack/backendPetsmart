@@ -7,9 +7,10 @@ import { enviarRecordatorioAgenda } from "./controllers/agenda";
 import qrcode from "qrcode-terminal";
 import cron from 'node-cron';
 import { limpiarComprobantesExpirados } from "./services/comprobante";
-import prisma from "./utils/prismaInstans";
+import prisma,{PrismaService} from "./utils/prismaInstans";
 
 const app = express();
+
 const client = new Client({ authStrategy: new LocalAuth });
 client.initialize();
 
@@ -30,20 +31,43 @@ const PORT = 3000;
 const server = app.listen(PORT, () => {
     console.log(`🚀 Server running on http://localhost:${PORT}`);
 });
-
 const shutdown = async (signal: string) => {
     console.log(`\n🛑 Señal ${signal} recibida, cerrando servidor...`);
+    
+    let exitCode = 0;
+    
     try {
-        await prisma.$disconnect();
-        server.close(() => {
-            console.log("✅ Servidor cerrado correctamente");
-            process.exit(0);
+        await new Promise<void>((resolve) => {
+            server.close((err) => {
+                if (err) {
+                    console.error("❌ Error al cerrar servidor HTTP:", err);
+                    exitCode = 1;
+                }
+                resolve();
+            });
         });
+
+        await prisma.$disconnect();
+        console.log("🗄️ Base de datos desconectada");
+        
+        console.log("✅ Servidor cerrado correctamente");
+        
     } catch (err) {
-        console.error("❌ Error al cerrar conexiones:", err);
-        process.exit(1);
+        console.error("❌ Error durante el cierre:", err);
+        exitCode = 1;
+    } finally {
+        process.exit(exitCode);
     }
 };
 
 process.on("SIGINT", () => shutdown("SIGINT"));
 process.on("SIGTERM", () => shutdown("SIGTERM"));
+
+process.on('unhandledRejection', (reason, promise) => {
+    console.error('🚨 Unhandled Rejection at:', promise, 'reason:', reason);
+});
+
+process.on('uncaughtException', (error) => {
+    console.error('🚨 Uncaught Exception:', error);
+    shutdown("UNCAUGHT_EXCEPTION");
+});
