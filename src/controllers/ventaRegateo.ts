@@ -176,7 +176,8 @@ export const saveVentaRegateo = async (req: Request, res: Response): Promise<voi
             total,
             descuento = 0,
             tipoDescuento = null,
-            productos
+            productos,
+            generarComprobante = false
         } = req.body;
 
         if (!idCliente || !idSucursal || !tipoPago || !usuarioId || !total || !productos || productos.length === 0) {
@@ -273,16 +274,18 @@ export const saveVentaRegateo = async (req: Request, res: Response): Promise<voi
             }
         });
         let comprobante = null;
-        try {
-            comprobante = await generarComprobanteVenta(nuevaVenta.id);
-        } catch (comprobanteError) {
-            console.error('Error generando comprobante (venta exitosa):', comprobanteError);
+        if (generarComprobante) {
+            try {
+                comprobante = await generarComprobanteVenta(nuevaVenta.id);
+            } catch (comprobanteError) {
+                console.error('Error generando comprobante (venta exitosa):', comprobanteError);
+            }
         }
         const response: ApiResponse<any> = {
-            data: {
+            data: generarComprobante ? {
                 ...ventaCompleta,
                 comprobante: comprobante
-            },
+            } : ventaCompleta,
             message: "Se realizó la venta con éxito",
             status: 200
         };

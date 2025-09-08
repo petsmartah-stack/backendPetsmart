@@ -1,7 +1,7 @@
 import { promises as fs } from 'fs';
 import path from 'path';
 import crypto from 'crypto';
-import { supabase,SUPABASE_BUCKET } from '../utils/supabaseClient';
+import { supabase, SUPABASE_BUCKET } from '../utils/supabaseClient';
 import { generarPDF, generarPDFCorte, generarPDFDetalleVenta } from '../utils/pdfGenerator';
 import type { ComprobanteResponseDTO, CorteConRelacionesDTO, VentaConDetalleVentaDTO, VentaConRelacionesDTO } from '../interfaces/Dtos/comprobanteDTO';
 import prisma from '../utils/prismaInstans';
@@ -27,17 +27,14 @@ export async function generarComprobanteVenta(ventaId: number): Promise<Comproba
     const token = crypto.randomBytes(32).toString('hex');
     const fileName = `comprobante_${ventaId}_${Date.now()}.pdf`;
     const storagePath = `comprobantes/${fileName}`;
-    /*   const uploadsDir = path.join(process.cwd(), 'uploads', 'comprobantes');
-      const filePath = path.join(uploadsDir, fileName); */
+
     const pdfBuffer = await generarPDF(venta);
 
-    // subir a supabase
     const { error: uploadError } = await supabase
         .storage
         .from(SUPABASE_BUCKET)
         .upload(storagePath, pdfBuffer, {
             contentType: 'application/pdf',
-            // cacheControl: '3600' // opcional
         });
 
     if (uploadError) {
@@ -45,24 +42,32 @@ export async function generarComprobanteVenta(ventaId: number): Promise<Comproba
         throw uploadError;
     }
 
-    // expiración: 7 días por defecto (igual que antes)
     const expiresAt = new Date();
     expiresAt.setDate(expiresAt.getDate() + 7);
+    const { data: signedData, error: signedError } = await supabase.storage
+        .from(SUPABASE_BUCKET)
+        .createSignedUrl(storagePath, 60 * 60 * 24 * 7, {
+            download: true
+        });
 
+    if (signedError || !signedData?.signedUrl) {
+        console.error('Error creando signed URL:', signedError);
+        throw new Error('No se pudo generar el enlace de descarga');
+    }
     await prisma.comprobanteTemp.create({
         data: {
             idVenta: ventaId,
             fileName,
-            filePath:storagePath,
+            filePath: storagePath,
             token,
             expiresAt
         }
     });
 
-    const downloadLink = `${process.env.BASE_URL}/api/comprobante/${token}`;
+    //const downloadLink = `${process.env.BASE_URL}/api/comprobante/${token}`;
 
     return {
-        downloadLink,
+        downloadLink: signedData.signedUrl,
         expiresAt,
         fileName
     };
@@ -112,25 +117,34 @@ export async function generarComprobanteDetalleVenta(ventaId: number): Promise<C
     const expiresAt = new Date();
     expiresAt.setDate(expiresAt.getDate() + 7);
 
+    const { data: signedData, error: signedError } = await supabase.storage
+        .from(SUPABASE_BUCKET)
+        .createSignedUrl(storagePath, 60 * 60 * 24 * 7, {
+            download: true
+        });
+
+    if (signedError || !signedData?.signedUrl) {
+        console.error('Error creando signed URL:', signedError);
+        throw new Error('No se pudo generar el enlace de descarga');
+    }
     await prisma.comprobanteTemp.create({
         data: {
             idVenta: ventaId,
             fileName,
-            filePath: storagePath, // ← Ahora es la ruta de Supabase
+            filePath: storagePath,
             token,
             expiresAt
         }
     });
 
-    const downloadLink = `${process.env.BASE_URL}/api/comprobante/${token}`;
+    //const downloadLink = `${process.env.BASE_URL}/api/comprobante/${token}`;
 
     return {
-        downloadLink,
+        downloadLink: signedData.signedUrl,
         expiresAt,
         fileName
     };
 }
-
 export async function generarComprobanteCorte(corteId: number): Promise<ComprobanteResponseDTO> {
     const corte = await prisma.corte.findUnique({
         where: { id: corteId },
@@ -171,7 +185,16 @@ export async function generarComprobanteCorte(corteId: number): Promise<Comproba
 
     const expiresAt = new Date();
     expiresAt.setDate(expiresAt.getDate() + 7);
+const { data: signedData, error: signedError } = await supabase.storage
+        .from(SUPABASE_BUCKET)
+        .createSignedUrl(storagePath, 60 * 60 * 24 * 7, {
+            download: true 
+        });
 
+    if (signedError || !signedData?.signedUrl) {
+        console.error('Error creando signed URL:', signedError);
+        throw new Error('No se pudo generar el enlace de descarga');
+    }
     await prisma.comprobanteTemp.create({
         data: {
             idCorte: corteId, // ← Específico para cortes
@@ -182,10 +205,10 @@ export async function generarComprobanteCorte(corteId: number): Promise<Comproba
         }
     });
 
-    const downloadLink = `${process.env.BASE_URL}/api/comprobante/${token}`;
+    //const downloadLink = `${process.env.BASE_URL}/api/comprobante/${token}`;
 
     return {
-        downloadLink,
+        downloadLink: signedData.signedUrl,
         expiresAt,
         fileName
     };
@@ -209,39 +232,39 @@ export async function obtenerComprobantePorToken(token: string) {
 }
 
 export async function limpiarComprobantesExpirados(): Promise<number> {
-  const ahora = new Date();
-  const expirados = await prisma.comprobanteTemp.findMany({
-    where: { expiresAt: { lt: ahora } }
-  });
+    const ahora = new Date();
+    const expirados = await prisma.comprobanteTemp.findMany({
+        where: { expiresAt: { lt: ahora } }
+    });
 
-  let eliminados = 0;
+    let eliminados = 0;
 
-  for (const c of expirados) {
-    try {
-      const storagePath = c.filePath;
-
-      const looksLocal = !storagePath || storagePath.startsWith('/') || storagePath.includes('uploads') || storagePath.includes(path.sep);
-
-      if (!looksLocal) {
-        const { error } = await supabase.storage.from(SUPABASE_BUCKET).remove([storagePath]);
-        if (error) {
-          console.warn(`No se pudo eliminar del bucket: ${storagePath}`, error);
-        }
-      } else {
+    for (const c of expirados) {
         try {
-          const localPath = path.isAbsolute(storagePath) ? storagePath : path.join(process.cwd(), storagePath.replace(/^\//, ''));
-          await fs.unlink(localPath).catch(() => { /* si no existe, ignorar */ });
-        } catch (e) {
-          console.warn('No se pudo eliminar archivo local:', storagePath, e);
+            const storagePath = c.filePath;
+
+            const looksLocal = !storagePath || storagePath.startsWith('/') || storagePath.includes('uploads') || storagePath.includes(path.sep);
+
+            if (!looksLocal) {
+                const { error } = await supabase.storage.from(SUPABASE_BUCKET).remove([storagePath]);
+                if (error) {
+                    console.warn(`No se pudo eliminar del bucket: ${storagePath}`, error);
+                }
+            } else {
+                try {
+                    const localPath = path.isAbsolute(storagePath) ? storagePath : path.join(process.cwd(), storagePath.replace(/^\//, ''));
+                    await fs.unlink(localPath).catch(() => { /* si no existe, ignorar */ });
+                } catch (e) {
+                    console.warn('No se pudo eliminar archivo local:', storagePath, e);
+                }
+            }
+
+            await prisma.comprobanteTemp.delete({ where: { id: c.id } });
+            eliminados++;
+        } catch (err) {
+            console.error('Error borrando comprobante expirado id=', c.id, err);
         }
-      }
-
-      await prisma.comprobanteTemp.delete({ where: { id: c.id } });
-      eliminados++;
-    } catch (err) {
-      console.error('Error borrando comprobante expirado id=', c.id, err);
     }
-  }
 
-  return eliminados;
+    return eliminados;
 }

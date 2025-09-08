@@ -72,7 +72,8 @@ export const getCorteById = async (req: Request, res: Response): Promise<void> =
 export const createCorte = async (req: Request, res: Response): Promise<void> => {
     try {
         const { mascota, idCliente, corte }: CorteDTO = req.body;
-
+        const { generarComprobante = false
+        } = req.body;
         if (!mascota || !idCliente || !corte) {
             res.status(400).json({ message: "Faltan datos necesarios." });
             return;
@@ -116,16 +117,18 @@ export const createCorte = async (req: Request, res: Response): Promise<void> =>
             },
         });
         let comprobante = null;
-        try {
-            comprobante = await generarComprobanteCorte(nuevoCorte.id);
-        } catch (comprobanteError) {
-            console.error('Error generando comprobante de corte (corte exitoso):', comprobanteError);
+        if (generarComprobante) {
+            try {
+                comprobante = await generarComprobanteCorte(nuevoCorte.id);
+            } catch (comprobanteError) {
+                console.error('Error generando comprobante de corte (corte exitoso):', comprobanteError);
+            }
         }
         const response: ApiResponse<any> = {
-            data: {
+            data: generarComprobante ? {
                 ...nuevoCorte,
                 comprobante: comprobante
-            },
+            } : nuevoCorte,
             message: Messages.cortes.POST,
             status: 200
         }

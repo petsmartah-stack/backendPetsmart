@@ -39,7 +39,7 @@ export async function generarPDF(venta: VentaConRelacionesDTO): Promise<Buffer> 
             <img class="watermark" src="${logoUrl}" alt="Logo Watermark" onerror="this.style.display='none'">
 
         <div class="header">
-            <h1>COMPROBANTE DE COMPRAA</h1>
+            <h1>COMPROBANTE DE COMPRA</h1>
             <h2>Venta N° ${venta.id.toString().padStart(6, '0')}</h2>
         </div>
         

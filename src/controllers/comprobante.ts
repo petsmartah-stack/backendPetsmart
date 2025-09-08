@@ -83,34 +83,17 @@ export const descargarComprobante = async (req: Request, res: Response): Promise
       return;
     }
 
-    // Si la ruta parece local (/uploads/...) intentamos servir desde filesystem (compatibilidad)
-    const looksLocal = storagePath.startsWith('/') || storagePath.includes('uploads') || storagePath.includes(path.sep);
-
-    if (looksLocal) {
-      // intenta servir archivo local (si existe)
-      const localPath = path.isAbsolute(storagePath) ? storagePath : path.join(process.cwd(), storagePath.replace(/^\//, ''));
-      const exists = await fs.access(localPath).then(() => true).catch(() => false);
-      if (!exists) {
-        res.status(404).send(`
-          <html><body style="font-family: Arial; text-align: center; margin-top: 100px;">
-            <h2>❌ Archivo no encontrado</h2>
-            <p>El archivo no existe en el servidor. Considera migrarlo a Supabase Storage.</p>
-          </body></html>
-        `);
-        return;
-      }
-      res.setHeader('Content-Type', 'application/pdf');
-      res.setHeader('Content-Disposition', `attachment; filename="comprobante_venta_${comprobante.idVenta}.pdf"`);
-      return res.download(localPath, `comprobante_venta_${comprobante.idVenta}.pdf`);
-    }
-
-
     const segundosRestantes = Math.max(1, Math.floor((comprobante.expiresAt!.getTime() - ahora.getTime()) / 1000));
     const MAX_TTL = 60 * 60 * 24 * 7; // 7 días en segundos
     const ttl = Math.min(segundosRestantes, MAX_TTL);
-
-    const { data, error } = await supabase.storage.from(SUPABASE_BUCKET).createSignedUrl(storagePath, ttl);
-
+    const { data, error } = await supabase.storage
+      .from(SUPABASE_BUCKET)
+      .createSignedUrl(storagePath, ttl, {
+        download: true, // Esto fuerza la descarga
+        transform: {
+          // Opcional: puedes agregar transformaciones si las necesitas
+        }
+      });
     if (error || !data?.signedUrl) {
       console.error('Error creando signed URL:', error);
       res.status(500).send(`
