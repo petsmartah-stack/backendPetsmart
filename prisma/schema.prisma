@@ -1,0 +1,301 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+// Looking for ways to speed up your queries, or scale easily with your serverless or edge functions?
+// Try Prisma Accelerate: https://pris.ly/cli/accelerate-init
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model Gasto {
+  id          Int      @id @default(autoincrement())
+  descripcion String
+  tienda      String?
+  monto       Float
+  fecha       DateTime @default(now())
+  idSucursal  Int
+  sucursal    Sucursal @relation(fields: [idSucursal], references: [Id])
+}
+
+//Todavia esto
+model Sucursal {
+  Id       Int       @id @default(autoincrement())
+  nombre   String
+  telefono Int
+  direcion String
+  Usuario  Usuario[]
+  Stock    Stock[]
+  Venta    Venta[]
+  Gasto    Gasto[]
+}
+
+model Usuario {
+  id         Int      @id @default(autoincrement())
+  nombre     String
+  usuario    String   @unique
+  password   String
+  superadmin Boolean  @default(false)
+  telefono   String
+  rol        String
+  idSucursal Int
+  venta      Venta[]
+  sucursal   Sucursal @relation(fields: [idSucursal], references: [Id])
+}
+
+//se hizo
+model Categoria {
+  id       Int        @id @default(autoincrement())
+  nombre   String
+  Producto Producto[]
+}
+
+//se hizo
+model Marca {
+  id       Int        @id @default(autoincrement())
+  nombre   String
+  Producto Producto[]
+}
+
+//se hizo
+model Cliente {
+  id       Int       @id @default(autoincrement())
+  nombre   String
+  telefono String
+  ci       String?
+  correo   String?
+  Venta    Venta[]
+  Mascota  Mascota[]
+  Agendas  Agendas[]
+}
+
+model Proveedor {
+  id       Int      @id @default(autoincrement())
+  ci       String?
+  nombre   String
+  telefono String
+  correo   String?
+  Compra   Compra[]
+}
+
+model Producto {
+  id              Int             @id @default(autoincrement())
+  nombre          String
+  codigoBarra     String?
+  descripcion     String
+  foto            String
+  unidadMedida    String?
+  medida          Int?
+  idCategoria     Int?
+  idMarca         Int?
+  precioVentaBase Float
+  activo          Boolean         @default(true)
+  categoria       Categoria?      @relation(fields: [idCategoria], references: [id])
+  marca           Marca?          @relation(fields: [idMarca], references: [id])
+  Stock           Stock[]
+  DetalleVenta    DetalleVenta[]
+  DetalleCompra   DetalleCompra[]
+  Lote            Lote[]
+}
+
+model ProductoRegateo {
+  id           Int            @id @default(autoincrement())
+  nombre       String
+  descripcion  String
+  foto         String
+  medida       Int?
+  VentaRegateo VentaRegateo[]
+}
+
+model Stock {
+  id         Int      @id @default(autoincrement())
+  idProducto Int
+  idSucursal Int
+  cantidad   Int
+  producto   Producto @relation(fields: [idProducto], references: [id])
+  sucursal   Sucursal @relation(fields: [idSucursal], references: [Id])
+
+  @@unique([idProducto, idSucursal])
+}
+
+model Venta {
+  id              Int              @id @default(autoincrement())
+  fecha           DateTime         @default(now())
+  total           Float
+  idSucursal      Int
+  idCliente       Int
+  tipoPago        String
+  descuento       Float?
+  tipoDescuento   String?
+  usuarioId       Int
+  sucursal        Sucursal         @relation(fields: [idSucursal], references: [Id])
+  cliente         Cliente          @relation(fields: [idCliente], references: [id])
+  DetalleVenta    DetalleVenta[]
+  Usuario         Usuario          @relation(fields: [usuarioId], references: [id])
+  VentaRegateo    VentaRegateo[]
+  ComprobanteTemp ComprobanteTemp?
+}
+
+model VentaRegateo {
+  id                Int             @id @default(autoincrement())
+  idProductoRegateo Int
+  idVenta           Int
+  cantidadVenta     Int
+  precioUnitario    Float
+  subTotal          Float
+  venta             Venta           @relation(fields: [idVenta], references: [id], onDelete: Cascade)
+  productoRegateo   ProductoRegateo @relation(fields: [idProductoRegateo], references: [id])
+}
+
+model DetalleVentaLote {
+  id             Int          @id @default(autoincrement())
+  idDetalleVenta Int
+  idLote         Int
+  cantidad       Int
+  detalleVenta   DetalleVenta @relation(fields: [idDetalleVenta], references: [id])
+  lote           Lote         @relation(fields: [idLote], references: [id])
+}
+
+model DetalleVenta {
+  id               Int                @id @default(autoincrement())
+  idVenta          Int
+  idProducto       Int
+  cantidad         Int
+  precioUnitario   Float
+  subTotal         Float
+  venta            Venta              @relation(fields: [idVenta], references: [id])
+  producto         Producto           @relation(fields: [idProducto], references: [id])
+  DetalleVentaLote DetalleVentaLote[]
+}
+
+model Lote {
+  id               Int                @id @default(autoincrement())
+  numeroLote       String //autogenerado COMP-123-prod-456
+  idProducto       Int
+  idSucursal       Int
+  cantidadInicial  Int
+  cantidadActual   Int
+  fechaVence       DateTime?
+  precioCompra     Decimal
+  fechaIngreso     DateTime           @default(now())
+  producto         Producto           @relation(fields: [idProducto], references: [id])
+  DetalleCompra    DetalleCompra[]
+  DetalleVentaLote DetalleVentaLote[]
+
+  @@unique([idProducto, numeroLote, idSucursal])
+}
+
+model Compra {
+  id            Int             @id @default(autoincrement())
+  fecha         DateTime        @default(now())
+  total         Decimal
+  idProveedor   Int
+  metodoPago    String?
+  proveedor     Proveedor       @relation(fields: [idProveedor], references: [id])
+  DetalleCompra DetalleCompra[]
+}
+
+model DetalleCompra {
+  id               Int       @id @default(autoincrement())
+  idCompra         Int
+  idProducto       Int
+  cantidad         Int
+  precioUnitario   Decimal
+  detalle          String
+  fechaVencimiento DateTime?
+  subTotal         Decimal
+  idLote           Int?      @unique
+  compra           Compra    @relation(fields: [idCompra], references: [id])
+  producto         Producto  @relation(fields: [idProducto], references: [id])
+  lote             Lote?     @relation(fields: [idLote], references: [id])
+}
+
+//-----------------base de datos peluqueria----------------------------
+enum Tamaño {
+  PEQUEÑO
+  MEDIANO
+  GRANDE
+}
+
+// Enum para el tipo de corte
+enum TipoCorte {
+  BASICO
+  PREMIUM
+  PLUSPREMIUM
+}
+
+model Mascota {
+  id        Int     @id @default(autoincrement())
+  nombre    String
+  raza      String?
+  tamaño   Tamaño
+  clienteId Int
+  cliente   Cliente @relation(fields: [clienteId], references: [id])
+  Corte     Corte[]
+}
+
+model Servicio {
+  id          Int       @id @default(autoincrement())
+  tipo        TipoCorte
+  tamaño     Tamaño
+  precio      Float // Precio en Bs
+  descripcion String
+  Corte       Corte[]
+}
+
+model Extra {
+  id          Int          @id @default(autoincrement())
+  nombre      String
+  precio      Float // Precio en Bs
+  descripcion String?
+  ventas      CorteExtra[]
+}
+
+// Registro de una venta/cita
+model Corte {
+  id              Int               @id @default(autoincrement())
+  fecha           DateTime          @default(now())
+  mascotaId       Int
+  servicioId      Int?
+  costoTotal      Float
+  mascota         Mascota           @relation(fields: [mascotaId], references: [id])
+  servicio        Servicio?         @relation(fields: [servicioId], references: [id])
+  extras          CorteExtra[]
+  ComprobanteTemp ComprobanteTemp[]
+}
+
+model CorteExtra {
+  corte   Corte @relation(fields: [corteId], references: [id])
+  corteId Int
+  extra   Extra @relation(fields: [extraId], references: [id])
+  extraId Int
+
+  @@id([corteId, extraId])
+}
+
+//registrar gastos de la tienda como comidas, pasajes, almuerzos etc. analizar eso
+model Agendas {
+  id        Int      @id @default(autoincrement())
+  idCliente Int
+  fechaHora DateTime
+  cliente   Cliente  @relation(fields: [idCliente], references: [id])
+}
+
+//Reportes en pdf
+model ComprobanteTemp {
+  id        Int      @id @default(autoincrement())
+  idVenta   Int?     @unique
+  idCorte   Int?     @unique
+  fileName  String // nombre del archivo PDF
+  filePath  String // ruta completa del archivo
+  token     String   @unique // token para la URL
+  createdAt DateTime @default(now())
+  expiresAt DateTime // fecha de expiración (7 días)
+  corte     Corte?   @relation(fields: [idCorte], references: [id], onDelete: Cascade)
+  venta     Venta?   @relation(fields: [idVenta], references: [id], onDelete: Cascade)
+}
